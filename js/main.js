@@ -4,6 +4,377 @@
  *           testimonials slider, FAQ accordion, counter animation
  */
 
+/* ─────────────────────────────────────────
+   FORM FIELD VALIDATOR — shared by the contact
+   form and the landing form. Checks run before
+   submit and live on blur/input; errors use the
+   same .field-error span + .input-error class as
+   showFieldErrors(). The honeypot field
+   (`website`) is never validated.
+───────────────────────────────────────── */
+var fpcoValidator = (function () {
+    'use strict';
+
+    var EMAIL_TYPOS = {
+        'gmial.com': 'gmail.com',
+        'gmal.com': 'gmail.com',
+        'gmail.co': 'gmail.com',
+        'gmail.con': 'gmail.com',
+        'gamil.com': 'gmail.com',
+        'yaho.com': 'yahoo.com',
+        'yahoo.co': 'yahoo.com',
+        'hotmial.com': 'hotmail.com',
+        'outlok.com': 'outlook.com',
+        'rediffmail.co': 'rediffmail.com'
+    };
+
+    function str(v) {
+        return String(v == null ? '' : v).trim();
+    }
+
+    function digitWord(n) {
+        return n === 1 ? 'digit' : 'digits';
+    }
+
+    /* Each check returns { value } when valid (value = cleaned value
+       to send), or { error } when invalid. Email may also return
+       { value, warning, suggestion } — a non-blocking typo hint. */
+    var checks = {
+        phone: function (raw) {
+            // Strip spaces, dashes, dots and brackets
+            var v = str(raw).replace(/[\s\-.()[\]]/g, '');
+
+            if (!v) {
+                return { error: 'Please enter your mobile number.' };
+            }
+
+            var intl = null;
+
+            if (v.charAt(0) === '+') {
+                intl = v;
+            } else if (v.slice(0, 2) === '00') {
+                intl = '+' + v.slice(2);
+            }
+
+            // a) International — any country code other than 91
+            if (intl !== null && intl.slice(0, 3) !== '+91') {
+                if (/^\+[1-9]\d{7,14}$/.test(intl)) {
+                    return { value: intl };
+                }
+
+                var intlDigits = intl.slice(1);
+
+                if (/^[1-9]\d*$/.test(intlDigits)) {
+                    if (intlDigits.length < 8) {
+                        return { error: 'This international number looks too short — please include the country code and full number (e.g. +971 50 123 4567).' };
+                    }
+                    if (intlDigits.length > 15) {
+                        return { error: 'This international number is too long (max 15 digits).' };
+                    }
+                }
+
+                return { error: 'Please enter a valid international number, e.g. +44 7911 123456.' };
+            }
+
+            // b) Indian — no prefix, or +91 / 0091 / 91 (12 digits) / 0
+            var local = v;
+
+            if (intl !== null) {
+                local = intl.slice(3);
+            } else if (/^91\d{10}$/.test(v)) {
+                local = v.slice(2);
+            } else if (v.charAt(0) === '0') {
+                local = v.slice(1);
+            }
+
+            if (!/^\d+$/.test(local)) {
+                return { error: 'Please enter a valid mobile number using digits only.' };
+            }
+
+            if (local.length < 10) {
+                return { error: 'Your number has ' + local.length + ' ' + digitWord(local.length) + ' — please enter the full 10-digit mobile number.' };
+            }
+
+            if (local.length > 10) {
+                return { error: 'Your number has ' + local.length + ' digits — please enter a 10-digit mobile number.' };
+            }
+
+            if (!/^[6-9]\d{9}$/.test(local)) {
+                return { error: 'Mobile numbers must start with 6, 7, 8 or 9.' };
+            }
+
+            return { value: local };
+        },
+
+        email: function (raw) {
+            var v = str(raw).toLowerCase();
+
+            if (!v) {
+                return { error: 'Please enter your email address.' };
+            }
+            if (/\s/.test(v)) {
+                return { error: 'Email addresses can\'t contain spaces.' };
+            }
+
+            var parts = v.split('@');
+
+            if (parts.length === 1) {
+                return { error: 'Your email is missing the "@" — e.g. name@gmail.com' };
+            }
+            if (parts.length > 2) {
+                return { error: 'Your email has more than one "@".' };
+            }
+
+            var localPart = parts[0];
+            var domain = parts[1];
+
+            if (!localPart) {
+                return { error: 'Please enter the part before the "@".' };
+            }
+            if (!domain) {
+                return { error: 'Please enter the domain after the "@" (e.g. gmail.com).' };
+            }
+            if (domain.indexOf('.') === -1) {
+                return { error: 'Your email domain looks incomplete — e.g. gmail.com, not gmail.' };
+            }
+            if (
+                /^\.|\.$/.test(localPart) ||
+                /^\.|\.$/.test(domain) ||
+                v.indexOf('..') !== -1
+            ) {
+                return { error: 'Your email has a misplaced dot.' };
+            }
+            if (!/\.[a-z]{2,}$/.test(v)) {
+                return { error: 'Your email ending looks wrong — e.g. .com or .in' };
+            }
+            if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) {
+                return { error: 'Please enter a valid email address.' };
+            }
+            if (v.length > 255) {
+                return { error: 'Your email address is too long (max 255 characters).' };
+            }
+
+            if (EMAIL_TYPOS[domain]) {
+                var fixed = localPart + '@' + EMAIL_TYPOS[domain];
+
+                return {
+                    value: v,
+                    warning: 'Did you mean ' + fixed + '?',
+                    suggestion: fixed
+                };
+            }
+
+            return { value: v };
+        },
+
+        full_name: function (raw) {
+            var v = str(raw);
+
+            if (!/^[A-Za-z][A-Za-z .'-]{1,59}$/.test(v)) {
+                return { error: 'Please enter a valid name (letters only).' };
+            }
+
+            return { value: v };
+        },
+
+        // Optional — validated only when filled
+        location: function (raw) {
+            var v = str(raw);
+
+            if (v && !/^[A-Za-z][A-Za-z .,'-]{1,79}$/.test(v)) {
+                return { error: 'Please enter a valid city name.' };
+            }
+
+            return { value: v };
+        },
+
+        // Optional — validated only when filled
+        company: function (raw) {
+            var v = str(raw);
+
+            if (v && (v.length > 100 || /https?:\/\/|www\./i.test(v))) {
+                return { error: 'Please enter a valid company name without links.' };
+            }
+
+            return { value: v };
+        },
+
+        message: function (raw) {
+            var v = str(raw);
+
+            if (!v) {
+                return { error: 'Please tell us a little about your project.' };
+            }
+            if (v.length > 1000) {
+                return { error: 'Message is too long (max 1000 characters).' };
+            }
+            if ((v.match(/https?:\/\//gi) || []).length > 1) {
+                return { error: 'Please don\'t include more than one link.' };
+            }
+
+            return { value: v };
+        },
+
+        select: function (raw) {
+            var v = str(raw);
+
+            if (!v) {
+                return { error: 'Please select an option.' };
+            }
+
+            return { value: v };
+        }
+    };
+
+    function groupOf(input) {
+        return input.parentNode;
+    }
+
+    function clearField(input) {
+        input.classList.remove('input-error');
+
+        groupOf(input)
+            .querySelectorAll('.field-error, .field-suggestion')
+            .forEach(function (el) {
+                el.remove();
+            });
+    }
+
+    function showError(input, msg) {
+        clearField(input);
+
+        input.classList.add('input-error');
+
+        var span = document.createElement('span');
+        span.className = 'field-error';
+        span.textContent = msg;
+
+        groupOf(input).appendChild(span);
+    }
+
+    function showSuggestion(input, result, onApply) {
+        var wrap = document.createElement('span');
+        wrap.className = 'field-suggestion';
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = result.warning;
+        // Keep focus in the input so its blur handler doesn't rebuild
+        // this button before the click lands.
+        btn.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+        });
+        btn.addEventListener('click', function () {
+            input.value = result.suggestion;
+            onApply();
+            input.focus();
+        });
+
+        wrap.appendChild(btn);
+        groupOf(input).appendChild(wrap);
+    }
+
+    /**
+     * Wire up validation for a form.
+     * rules: { fieldName: checkName } — checkName is a key of `checks`.
+     * Fields missing from the form are skipped.
+     * Returns { validate() } → cleaned values object, or null if invalid.
+     */
+    function attach(form, rules) {
+        var fields = Object.keys(rules).filter(function (name) {
+            return name !== 'website' && form.elements[name];
+        });
+
+        function run(name, showErrors) {
+            var input = form.elements[name];
+            var result = checks[rules[name]](input.value);
+
+            if (result.error) {
+                if (showErrors) {
+                    showError(input, result.error);
+                }
+            } else {
+                clearField(input);
+
+                if (result.warning && showErrors) {
+                    showSuggestion(input, result, function () {
+                        run(name, true);
+                    });
+                }
+            }
+
+            return result;
+        }
+
+        fields.forEach(function (name) {
+            var input = form.elements[name];
+
+            input.addEventListener('blur', function () {
+                run(name, true);
+            });
+
+            // While typing: only update a field that is already flagged,
+            // so the error disappears as soon as the value becomes valid.
+            var onInput = function () {
+                var flagged =
+                    input.classList.contains('input-error') ||
+                    groupOf(input).querySelector('.field-suggestion');
+
+                if (flagged) {
+                    run(name, true);
+                }
+            };
+
+            input.addEventListener('input', onInput);
+
+            if (input.tagName === 'SELECT') {
+                input.addEventListener('change', onInput);
+            }
+        });
+
+        return {
+            validate: function () {
+                var values = {};
+                var firstInvalid = null;
+
+                fields.forEach(function (name) {
+                    var result = run(name, true);
+
+                    if (result.error) {
+                        if (!firstInvalid) {
+                            firstInvalid = form.elements[name];
+                        }
+                    } else {
+                        values[name] = result.value;
+                    }
+                });
+
+                if (firstInvalid) {
+                    try {
+                        firstInvalid.focus({ preventScroll: true });
+                    } catch (e) {
+                        firstInvalid.focus();
+                    }
+
+                    firstInvalid.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'center'
+                    });
+
+                    return null;
+                }
+
+                return values;
+            }
+        };
+    }
+
+    return {
+        checks: checks,
+        attach: attach
+    };
+}());
+
 (function () {
     'use strict';
 
@@ -951,6 +1322,17 @@ var fpcoRecaptcha = (function () {
         brand: 'company'
     };
 
+    // Client-side field validation (budget/source are optional selects)
+    var validator = fpcoValidator.attach(form, {
+        full_name: 'full_name',
+        company: 'company',
+        phone: 'phone',
+        email: 'email',
+        project_type: 'select',
+        location: 'location',
+        message: 'message'
+    });
+
     function clearErrors() {
         form
             .querySelectorAll('.field-error')
@@ -1007,6 +1389,11 @@ var fpcoRecaptcha = (function () {
 
             clearErrors();
 
+            // Block submit (no reCAPTCHA, no fetch) if any field is invalid
+            var clean = validator.validate();
+
+            if (!clean) return;
+
             var btn =
                 form.querySelector(
                     'button[type="submit"]'
@@ -1049,8 +1436,8 @@ var fpcoRecaptcha = (function () {
 
             var payload = {
                 full_name: get('full_name'),
-                phone: get('phone'),
-                email: get('email') || undefined,
+                phone: clean.phone,
+                email: clean.email,
 
                 // FREE ANTI-SPAM — honeypot
                 website: get('website'),
@@ -1281,6 +1668,15 @@ var fpcoRecaptcha = (function () {
         location: 'location'
     };
 
+    // Client-side field validation (shared rules with the contact form)
+    var validator = fpcoValidator.attach(form, {
+        full_name: 'full_name',
+        phone: 'phone',
+        email: 'email',
+        project_type: 'select',
+        location: 'location'
+    });
+
     function clearErrors() {
         form
             .querySelectorAll('.field-error')
@@ -1337,6 +1733,11 @@ var fpcoRecaptcha = (function () {
 
             clearErrors();
 
+            // Block submit (no reCAPTCHA, no fetch) if any field is invalid
+            var clean = validator.validate();
+
+            if (!clean) return;
+
             var btn =
                 form.querySelector(
                     'button[type="submit"]'
@@ -1387,10 +1788,11 @@ var fpcoRecaptcha = (function () {
                 form_time_ms: Date.now() - formStartTime,
 
                 phone:
-                    get('phone'),
+                    clean.phone,
 
+                // Required by the BMS API ('email' => 'required|email')
                 email:
-                    get('email') || undefined,
+                    clean.email,
 
                 project_type:
                     get('project_type') || undefined,
@@ -1472,14 +1874,24 @@ var fpcoRecaptcha = (function () {
                     result = null;
                 }
 
-                // A blocked or duplicate lead must not reach the thank-you page
+                // A blocked, duplicate or rate-limited lead must not reach the
+                // thank-you page — including a bare 429 with no parseable body.
                 if (
-                    result &&
-                    ['duplicate', 'blocked', 'rate_limited'].indexOf(result.status) !== -1
+                    response.status === 429 ||
+                    (
+                        result &&
+                        ['duplicate', 'blocked', 'rate_limited'].indexOf(result.status) !== -1
+                    )
                 ) {
+                    var isRateLimited =
+                        response.status === 429 ||
+                        (result && result.status === 'rate_limited');
+
                     showToast(
-                        result.message ||
-                        'We could not process this request. Please try again later.',
+                        (result && result.message) ||
+                        (isRateLimited
+                            ? 'Too many requests. Please try again later.'
+                            : 'We could not process this request. Please try again later.'),
                         'error'
                     );
 

@@ -250,11 +250,12 @@
                     <div class="form-row">
                         <div class="form-group" style="margin-bottom:0">
                             <label class="form-label" for="phone">Phone <span>*</span></label>
-                            <input class="form-control" type="tel" id="phone" name="phone" placeholder="98765 *****" required>
+                            <input class="form-control" type="tel" id="phone" name="phone" placeholder="98765 *****" inputmode="tel" maxlength="20" autocomplete="tel" required>
+                            <small class="field-hint">Outside India? Start with + and your country code.</small>
                         </div>
                         <div class="form-group" style="margin-bottom:0">
                             <label class="form-label" for="email">Email Address <span>*</span></label>
-                            <input class="form-control" type="email" id="email" name="email" placeholder="rahul@myrestaurant.com" required>
+                            <input class="form-control" type="email" id="email" name="email" placeholder="rahul@myrestaurant.com" inputmode="email" maxlength="255" autocomplete="email" required>
                         </div>
                     </div>
 
