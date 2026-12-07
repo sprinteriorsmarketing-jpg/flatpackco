@@ -1322,6 +1322,17 @@ var fpcoRecaptcha = (function () {
 
     if (!form) return;
 
+    // Prefill the message when the visitor chose to bring their numbers from
+    // the rent-savings calculator (only if the field is still empty)
+    try {
+        var calcMsg = sessionStorage.getItem('fpco_calc_message');
+        var msgField = form.elements.message;
+        if (calcMsg && msgField && !msgField.value) {
+            msgField.value = calcMsg;
+        }
+        sessionStorage.removeItem('fpco_calc_message');
+    } catch (e) {}
+
     // Anti-spam: measure how long the contact form has been open.
     var formStartTime = Date.now();
 
