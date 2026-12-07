@@ -6,6 +6,21 @@ RewriteBase /
 Options -Indexes
 DirectorySlash Off
 
+# Security and caching headers
+<IfModule mod_headers.c>
+    # Tell browsers to use https only (they ignore this header on http responses)
+    Header always set Strict-Transport-Security "max-age=31536000"
+    # Images, fonts and PDFs: cache for 30 days
+    <FilesMatch "\.(webp|avif|jpe?g|png|gif|svg|ico|woff2?|pdf)$">
+        Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+    # Pages, CSS and JS: always check for a newer version, so site fixes reach
+    # returning visitors straight away (cheap when the file hasn't changed)
+    <FilesMatch "\.(html|css|js)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
+
 # http -> https, non-www -> www
 RewriteCond %{HTTPS} off [OR]
 RewriteCond %{HTTP_HOST} !^www\. [NC]

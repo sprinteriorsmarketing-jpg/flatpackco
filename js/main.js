@@ -4,6 +4,26 @@
  *           testimonials slider, FAQ accordion, counter animation
  */
 
+/* ─────────────────────────────
+   GA4 CLICK EVENTS — phone, WhatsApp and email
+   links, so these enquiries show up by channel.
+───────────────────────────── */
+document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('a[href]');
+    if (!link || typeof window.gtag !== 'function') return;
+
+    var href = link.getAttribute('href') || '';
+    var name =
+        href.indexOf('tel:') === 0 ? 'call_click' :
+        /^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(href) ? 'whatsapp_click' :
+        href.indexOf('mailto:') === 0 ? 'email_click' :
+        null;
+
+    if (name) {
+        window.gtag('event', name, { link_url: href });
+    }
+});
+
 /* ─────────────────────────────────────────
    FORM FIELD VALIDATOR — shared by the contact
    form and the landing form. Checks run before
@@ -1622,6 +1642,11 @@ var fpcoRecaptcha = (function () {
                 /* ─────────────────────────────────
                    EXISTING SUCCESS FLOW
                 ───────────────────────────────── */
+                // GA4: count the lead before leaving the page
+                if (typeof window.gtag === 'function') {
+                    window.gtag('event', 'generate_lead', { form_name: 'contact' });
+                }
+
                 window.location.href =
                     '/thank-you';
 
@@ -1912,6 +1937,11 @@ var fpcoRecaptcha = (function () {
                     btn.innerHTML = originalHTML;
 
                     return;
+                }
+
+                // GA4: count the lead before leaving the page
+                if (typeof window.gtag === 'function') {
+                    window.gtag('event', 'generate_lead', { form_name: 'landing' });
                 }
 
                 window.location.href =
